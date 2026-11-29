@@ -1,110 +1,57 @@
 ---
 title: "Confidential Computing"
-description: "FarmGPU's confidential AI stack with hardware-backed isolation"
+description: "Intel TDX confidential VMs with sealed images and attestation"
 icon: "lock-keyhole"
 ---
 
 # Confidential Computing
 
-FarmGPU is **among the first NeoCloud providers** to deliver a full **Confidential AI** stack that spans **CPU + GPU**, enabling customers to run sensitive workloads with **hardware-backed isolation** and **cryptographic proof** of platform integrity.
+FarmGPU Cloud offers **confidential VMs on Intel® Xeon® 6 processors with Intel® Trust Domain Extensions (Intel® TDX)**, verified by **Intel® Trust Authority**, from 2 to 64 vCPUs. The CPU encrypts each VM's memory and keeps its state away from the host, and customers can prove what is running inside before they trust it with keys, data or credentials.
 
-Confidential Computing moves security beyond "data at rest" and "data in transit" to **data in use**—protecting models, prompts, weights, and sensitive datasets even while being processed. This matters because modern AI workloads often contain high-value IP (model weights, fine-tuning data, inference prompts) and regulated data (PHI, PII, financial records) that cannot be safely exposed to platform operators or other tenants.
+Confidential computing protects data **in use**, not only at rest and in transit. It fits workloads that hold high-value or regulated material for long periods, such as AI agents (with their memory, credentials and tool connections), fine-tuning data, model weights and inference prompts.
 
-Our confidential computing architecture is built on:
+## How a Confidential VM Is Protected
 
-- **Intel® Xeon® (Granite Rapids) + Intel® Trust Domain Extensions (TDX)** for CPU-side trusted execution (confidential VMs)
-- **NVIDIA Blackwell (B200) Confidential Computing** capabilities for GPU-side secure execution and encrypted high-performance multi-GPU configurations
-- **Remote Attestation** workflows so customers can verify trust *before* deploying sensitive artifacts
+### Intel TDX isolates
 
-## What "Confidential AI" Means at FarmGPU
+Each confidential VM runs as a **trust domain**. The CPU encrypts its memory and keeps its CPU state away from the hypervisor, which takes the host software out of the trust boundary. The host has no console into the VM and no view of its memory or CPU state.
 
-Confidential AI at FarmGPU is a **system-level trust boundary** designed to protect against:
+TDX protects what is inside the VM, not what the VM sends out. Disk and network I/O still pass through the host: the disk is encrypted inside the VM (see below), and network traffic should be encrypted by the workload, for example with TLS.
 
-- Cloud operator / hypervisor visibility into tenant workloads
-- Host OS tampering
-- Firmware rollback and "known vulnerable" platform states
+### A sealed image you can trace
 
-This is achieved by running workloads in a **Confidential Virtual Machine (CVM)** backed by Intel TDX and attaching GPUs operating in confidential-capable modes where the platform can enforce isolation and supply attestation evidence.
+Confidential VMs boot a **sealed TractorOS image**: Red Hat Enterprise Linux 10 as a single signed boot image. Attestation checks a set of measurements: MRTD, RTMR0, RTMR2, the TDVF firmware hash and the composefs digest of the root filesystem. Together they cover the firmware, the kernel and the entire root filesystem. The build checks Red Hat's signature on every package and seals a software bill of materials inside, so the image can be traced back to Red Hat. See [Linux Security Hardening](/company-docs/security/linux-security-hardening).
 
-## The Trusted Execution Environment: CPU + GPU as One Stack
+### Keys only after proof
 
-### Intel® TDX on Granite Rapids: Hardware-Enforced VM Isolation
+The VM's disk is encrypted with LUKS2 and decrypted only inside the VM. FarmGPU's key broker releases the disk key and the VM's configuration only after Intel Trust Authority has appraised the VM. The tenant and instance identity are part of the measurement Intel signs, so a key cannot be released to another VM.
 
-Intel TDX is designed to protect a tenant VM (a "Trust Domain") from a malicious or compromised host/hypervisor by providing **hardware-level isolation** and **memory encryption**, plus integrity protections and attestation.
+### Delete is cryptographic
 
-Key properties FarmGPU relies on:
+Deleting a confidential VM destroys its disk key first, so a disk left behind is unreadable.
 
-- **Confidentiality (Memory Encryption):** TD memory is encrypted so it is opaque to cloud operators and the host stack.
-- **Integrity:** Architectural mechanisms protect the TD's CPU state and memory mappings against tampering.
-- **Attestation:** Workload owners can verify platform configuration and policy before releasing secrets to the VM.
+## Attestation: Verify, Then Trust
 
-This gives you a CPU-side "black box" environment where **even privileged host software cannot directly read or modify tenant memory**.
+**Intel Trust Authority** is an independent verifier. It checks the VM's hardware-signed measurements against reference values and returns a token signed by Intel. Customers check that signature against Intel's public keys, not FarmGPU's.
 
-### NVIDIA Blackwell (B200): GPU Confidential Computing & Secure Multi-GPU
+Through the Cloud API, customers can:
 
-NVIDIA's confidential computing capabilities for Hopper/Blackwell are designed to protect GPU workloads in a confidential VM context, including mitigations for software attacks, rollback, and certain physical snooping scenarios.
+1. **Create a confidential instance** with a confidential instance type. See [Create instance](/api-reference/instances/create-instance) and the per-account limits in [Quotas](/api-reference/quotas/get-quotas).
+2. **Verify it at any time.** [Get instance attestation](/api-reference/instances/get-instance-attestation) with your own `nonce` returns a fresh token signed by Intel and bound to that nonce, so it cannot be replayed.
+3. **Compare against published references.** [Get attestation references](/api-reference/attestation/get-attestation-references) lists the expected measurements for every sealed image release and instance shape. Check every measurement in the token against them, not just one.
 
-A major advantage of Blackwell in multi-GPU systems is support for **encrypted NVLink pathways** in multi-GPU pass-through mode—meaning you can attach up to **eight GPUs** to a single confidential VM while keeping GPU-to-GPU traffic encrypted within the node.
+## Trust Model and Scope
 
-FarmGPU's Blackwell confidential configuration emphasizes:
+We are explicit about what confidential computing does and does not cover:
 
-- **GPU passthrough to a CVM:** GPUs are assigned exclusively to a tenant VM (not shared across VMs in passthrough mode).
-- **Encrypted NVLink in Blackwell multi-GPU passthrough:** Encrypted GPU-to-GPU communication helps protect collective training traffic and intermediate tensors at high bandwidth.
-- **CPU ↔ GPU data protection options:** NVIDIA describes CPU-GPU traffic encryption approaches including software encryption via bounce buffers, and in some configurations using standards-based link protection (e.g., IDE/TDISP) when supported across CPU/GPU/firmware/driver stack.
+- **What it protects:** the VM's memory and state from the host and its operators, with proof of what is running.
+- **Key custody:** disk keys are held by FarmGPU's key broker and released only to an attested VM.
+- **What it does not cover:** confidential computing protects what a workload holds; it does not make the workload's own behaviour safe. As with all TEEs, sophisticated physical attacks and denial of service are outside what the silicon protects against, and are handled by layered physical and operational controls.
 
-## Remote Attestation: "Trust, but Verify" Before You Upload Secrets
+We walk through this scope in detail during enterprise security reviews.
 
-Security isn't just isolation—it's **proof**.
+## In Development
 
-FarmGPU supports remote attestation so customers can validate:
-
-- The node is genuine hardware
-- Firmware/driver stack is authentic and not rolled back
-- Confidential modes and policies are enabled as expected
-
-### NVIDIA Attestation Suite
-
-NVIDIA provides an attestation framework intended to cryptographically verify the authenticity and integrity of NVIDIA hardware and firmware, integrating with confidential computing workflows. The suite includes **NRAS**, **RIM Service**, and **OCSP Service**.
-
-This lets a verifier validate "claims" about the GPU platform state prior to allowing sensitive workloads to proceed.
-
-### Composite Attestation: CPU TEE + GPU TEE
-
-Intel's Trust Authority documentation describes composite attestation workflows where **Intel TDX evidence** and **NVIDIA GPU evidence** are collected and verified together, and GPU verification can be routed through NVIDIA's attestation service.
-
-Why composite matters: it ties together the CPU-side trusted VM environment and the GPU-side trusted execution claims into **one verifiable chain of trust**, which is stronger than "GPU-only" evidence.
-
-## How Customers Use Confidential AI on FarmGPU
-
-A typical workflow looks like:
-
-1. **Provision a confidential VM-enabled node or cluster**
-2. **Request attestation evidence** (CPU + GPU where applicable)
-3. **Verify evidence** against expected policies (firmware versions, modes enabled, no rollback)
-4. **Release secrets only after verification**
-
-    (model weights, encryption keys, regulated datasets, API credentials)
-
-5. Run training / fine-tuning / inference with reduced trust assumptions about the cloud operator
-
-This model supports security-sensitive deployments where "trusting the provider" is not acceptable.
-
-## Threat Model Clarity: What We Protect Against
-
-FarmGPU's confidential stack is designed to mitigate major classes of attacks in NVIDIA's CC threat framing (e.g., software attacks, rollback attacks, certain physical snooping). [NVIDIA Docs](https://docs.nvidia.com/nvidia-secure-ai-with-blackwell-and-hopper-gpus-whitepaper.pdf)
-
-As with all TEEs, some categories (e.g., sophisticated physical attacks, denial of service) are typically considered out of scope at the silicon level and must be managed via layered controls and operational practices. [NVIDIA Docs](https://docs.nvidia.com/nvidia-secure-ai-with-blackwell-and-hopper-gpus-whitepaper.pdf)
-
-We are explicit about scope during enterprise security review.
-
-## High-Value Use Cases
-
-Confidential AI unlocks new classes of workloads:
-
-- **Healthcare & Life Sciences:** train/fine-tune on sensitive patient or genomic data while reducing exposure risk
-- **Financial Services:** fraud detection, trading signals, and risk models on sensitive transaction streams
-- **Sovereign AI & Regulated Environments:** strong isolation for national labs, defense-adjacent research, and data residency-driven deployments
-- **Model IP Protection:** protect high-value proprietary weights and inference prompts from infrastructure operators and third parties
-
-In short: **run frontier-grade AI on sensitive data with hardware-backed proof of isolation**—not contractual promises.
-
+- **GPU confidential computing on NVIDIA Blackwell**, with the GPU's attestation evidence bound to the VM's so that one proof covers both.
+- **AMD SEV-SNP confidential VMs.**
+- **Customer-held disk keys**, as an alternative to keys held by FarmGPU's key broker.
