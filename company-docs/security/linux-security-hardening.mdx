@@ -24,7 +24,7 @@ TractorOS is updated by replacing the whole image, not by patching machines one 
 
 Confidential (Intel TDX) instances run **sealed images**, which are locked down further than hosts:
 
-- **One measured boot image:** the firmware, kernel and the entire root filesystem are covered by a single measurement, which is what attestation checks. See [Confidential Computing](/company-docs/security/confidential-computing).
+- **Measured boot:** the guest boots one signed boot image. Attestation checks a set of measurements (MRTD, RTMR0, RTMR2, the TDVF firmware hash and the composefs digest of the root filesystem) that together cover the firmware, the kernel and the entire root filesystem. The expected values for every release are published by [Get attestation references](/api-reference/attestation/get-attestation-references). See [Confidential Computing](/company-docs/security/confidential-computing).
 - **Verified provenance:** the build checks Red Hat's signature on every package and seals a software bill of materials (SBOM) inside the image, so a customer can trace it back to Red Hat.
 - **No in-place updates:** a sealed image never updates itself. A fix ships as a new sealed release, and a release that has been superseded can no longer be used for new instances.
 - **No operator shell:** no console gives a shell into the guest.

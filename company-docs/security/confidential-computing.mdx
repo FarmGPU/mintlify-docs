@@ -14,11 +14,13 @@ Confidential computing protects data **in use**, not only at rest and in transit
 
 ### Intel TDX isolates
 
-Each confidential VM runs as a **trust domain**. The CPU encrypts its memory and keeps its CPU state away from the hypervisor, which takes the host software out of the trust boundary. The host has no console into the VM and no view of its memory: it only forwards bytes it cannot read.
+Each confidential VM runs as a **trust domain**. The CPU encrypts its memory and keeps its CPU state away from the hypervisor, which takes the host software out of the trust boundary. The host has no console into the VM and no view of its memory or CPU state.
+
+TDX protects what is inside the VM, not what the VM sends out. Disk and network I/O still pass through the host: the disk is encrypted inside the VM (see below), and network traffic should be encrypted by the workload, for example with TLS.
 
 ### A sealed image you can trace
 
-Confidential VMs boot a **sealed TractorOS image**: Red Hat Enterprise Linux 10 as a single signed boot image. Its measurement covers the firmware, the kernel and the entire root filesystem. The build checks Red Hat's signature on every package and seals a software bill of materials inside, so the image can be traced back to Red Hat. See [Linux Security Hardening](/company-docs/security/linux-security-hardening).
+Confidential VMs boot a **sealed TractorOS image**: Red Hat Enterprise Linux 10 as a single signed boot image. Attestation checks a set of measurements: MRTD, RTMR0, RTMR2, the TDVF firmware hash and the composefs digest of the root filesystem. Together they cover the firmware, the kernel and the entire root filesystem. The build checks Red Hat's signature on every package and seals a software bill of materials inside, so the image can be traced back to Red Hat. See [Linux Security Hardening](/company-docs/security/linux-security-hardening).
 
 ### Keys only after proof
 
@@ -36,7 +38,7 @@ Through the Cloud API, customers can:
 
 1. **Create a confidential instance** with a confidential instance type. See [Create instance](/api-reference/instances/create-instance) and the per-account limits in [Quotas](/api-reference/quotas/get-quotas).
 2. **Verify it at any time.** [Get instance attestation](/api-reference/instances/get-instance-attestation) with your own `nonce` returns a fresh token signed by Intel and bound to that nonce, so it cannot be replayed.
-3. **Compare against published references.** [Get attestation references](/api-reference/attestation/get-attestation-references) lists the expected measurements for every sealed image release and instance shape.
+3. **Compare against published references.** [Get attestation references](/api-reference/attestation/get-attestation-references) lists the expected measurements for every sealed image release and instance shape. Check every measurement in the token against them, not just one.
 
 ## Trust Model and Scope
 
