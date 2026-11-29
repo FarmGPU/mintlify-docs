@@ -30,10 +30,10 @@ Aligned with **ClusterMax™ Monitoring Standards**, Shepherd runs continuous pa
 
 ## 3. Active Health Checks
 
-Idle nodes in the Farm undergoes regular "Active Diagnostic" suite:
+Idle nodes in the Farm undergo a regular "Active Diagnostic" suite:
 
 - **Compute Validation:** NVIDIA DCGM Diag level 3 and 4
-- **Stress Testing:** In house developed **GPU-Burn** validate thermal stability under maximum synthetic load.
+- **Stress Testing:** In-house-developed **GPU-Burn** validates thermal stability under maximum synthetic load.
 - **Interconnect Validation:** Pairwise `ib_write_bw` and multi-node **NCCL All-Reduce** tests to verify that every node achieves >90% of theoretical fabric bandwidth.
 - **Storage Throughput:** Validating Sustained GB/s-per-GPU from the Silo storage tiers to the GPU memory.
 
