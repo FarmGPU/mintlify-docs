@@ -1,79 +1,60 @@
 ---
 title: "Linux Security Hardening"
-description: "TractorOS security controls and Linux hardening practices"
+description: "TractorOS image-based updates, sealed images and vulnerability management"
 icon: "terminal"
 ---
 
 # Linux & OS Security (TractorOS)
 
-FarmGPU's operating system, **TractorOS**, is built on established Linux security best practices and extended with targeted hardening techniques designed for AI infrastructure. The goal is to **reduce attack surface, enforce consistency, and limit blast radius**, while preserving performance for GPU- and storage-intensive workloads.
+**TractorOS** is FarmGPU's operating system: Red Hat Enterprise Linux 10 in image mode, running on FarmGPU Cloud hosts and confidential guests. Instead of configuring each machine by hand, FarmGPU builds a complete OS image, tests it, and moves machines to it as a unit. This **reduces attack surface, keeps every machine consistent, and limits blast radius**.
 
 ---
 
-## Secure OS Baseline & Attack Surface Reduction
+## Image-Based Updates
 
-TractorOS follows a **minimal, hardened Linux baseline** designed to reduce unnecessary exposure.
+TractorOS is updated by replacing the whole image, not by patching machines one package at a time.
 
-Key practices include:
-
-- Minimal OS footprint with only required services enabled
-- Removal of unused packages, daemons, and subsystems
-- No interactive user accounts on production nodes
-- Controlled administrative access via centralized tooling only
-
-These practices reduce the number of reachable services and limit opportunities for lateral movement or privilege escalation.
+- **Built in one place:** images are built on a dedicated build host from Red Hat Enterprise Linux 10 and published to FarmGPU's own container registry.
+- **Atomic, with rollback:** a host switches to a new image in one step. The previous image stays on the host, so a bad update can be rolled back.
+- **No drift:** every host built from the same image runs the same software, so a fix is applied once and reaches every host.
 
 ---
 
-## Kernel & Runtime Hardening
+## Sealed Confidential Guest Images
 
-The Linux kernel and runtime configuration are hardened using widely adopted security controls.
+Confidential (Intel TDX) instances run **sealed images**, which are locked down further than hosts:
 
-Key measures:
-
-- Conservative kernel configuration aligned with security best practices
-- Signed kernel modules and restricted module loading
-- Hardened sysctl settings (memory protection, process isolation, ptrace restrictions)
-- Enforced memory protections (ASLR, NX, KPTI where applicable)
-
-Security settings are evaluated alongside performance requirements to avoid negatively impacting GPU or storage throughput.
+- **One measured boot image:** the firmware, kernel and the entire root filesystem are covered by a single measurement, which is what attestation checks. See [Confidential Computing](/company-docs/security/confidential-computing).
+- **Verified provenance:** the build checks Red Hat's signature on every package and seals a software bill of materials (SBOM) inside the image, so a customer can trace it back to Red Hat.
+- **No in-place updates:** a sealed image never updates itself. A fix ships as a new sealed release, and a release that has been superseded can no longer be used for new instances.
+- **No operator shell:** no console gives a shell into the guest.
+- **Locked kernel:** only an allow-listed set of kernel modules loads, and none can load after boot.
 
 ---
 
-## Storage & Device Security
+## Vulnerability Management
 
-TractorOS treats storage and hardware devices as **security-sensitive resources**, not just performance components.
-
-Controls include:
-
-- Enforced device isolation for GPUs, NVMe, and NICs
-- No direct access to raw block devices by tenant workloads
-- Hardware-backed encryption at rest (SEDs) enabled by default
-- Secure device lifecycle handling, including cryptographic erase before reuse
-
-These measures help ensure that data remains protected even in multi-tenant and hardware-reuse scenarios.
+- **Vulnerability response:** security advisories and CVEs that affect FarmGPU systems, from Red Hat, NVIDIA and other vendors, are tracked with a severity and remediated through image updates or targeted fixes.
+- **Container images:** for every container image FarmGPU builds, an SBOM is generated and scanned with Trivy, and findings are tracked in Dependency-Track.
+- **Customer-verifiable images:** sealed guest images carry their own SBOM, so customers can check what they run.
 
 ---
 
-## TractorOS-Specific Hardening Techniques
+## Access Control
 
-In addition to standard Linux practices, TractorOS incorporates several platform-specific controls:
+- **Named accounts and SSH keys:** administrative access is limited to named staff accounts that use SSH keys, managed centrally through configuration management.
+- **No customer access to hosts:** customers reach only their own instances, never the hosts underneath.
 
-- **Immutable OS images:**
+---
 
-    The base OS is read-only and updated atomically, preventing configuration drift and persistent compromise.
+## Device Isolation
 
-- **Deterministic provisioning:**
+- **GPUs:** each GPU is passed through to a single instance and never shared between customers.
+- **Disks:** instances get virtual disks and have no access to the host's block devices.
+- **Drive reuse:** drives are purged to IEEE 2883-2022 before reuse or decommissioning. See [Storage Security](/company-docs/security/storage-security).
 
-    Nodes are provisioned from known-good images with repeatable configuration.
+---
 
-- **Explicit trust boundaries:**
+## In Development
 
-    Clear separation between the host OS, management services, and customer workloads.
-
-- **Observable state:**
-
-    OS state and system events are continuously monitored and logged for audit and incident response.
-
-These techniques enable FarmGPU to maintain **consistent security posture across fleets**, while supporting rapid recovery and rollback if issues arise.
-
+- **Signed images:** a signature on every image FarmGPU publishes, and hosts that refuse an image without one.

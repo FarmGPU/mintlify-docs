@@ -82,18 +82,21 @@ Trust is foundational to AI infrastructure. FarmGPU is building a **defense-in-d
 ### Security & Compliance
 
 - **SOC 2 Type I** completed; **SOC 2 Type II** in progress
-- Zero-trust networking model
-- Hardware-enforced isolation using DPUs
-- Secure lifecycle management of storage and compute assets
+- Media sanitization to IEEE 2883-2022 before any drive is reused or retired
 
 ### Confidential Computing
 
-FarmGPU is one of the few NeoClouds investing early in **end-to-end confidential computing** for GPUs:
+FarmGPU builds confidential computing into its own stack, from the sealed OS image to attestation:
 
-- Intel **TDX** support with NVIDIA B200
-- Secure enclaves for sensitive AI workloads
-- AMD **SEV-SNP** support on the roadmap
+- Intel **TDX** confidential VMs, verified by Intel Trust Authority
+- Sealed TractorOS images, with keys released only to an attested VM
 - Architecture designed to protect data **in use**, not just at rest or in transit
+
+### In Development
+
+- BlueField-3 DPUs in zero-trust mode
+- GPU confidential computing on NVIDIA Blackwell
+- AMD **SEV-SNP** confidential VMs
 
 ### Why This Matters
 
